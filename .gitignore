@@ -57,5 +57,8 @@ android/keystore.properties
 .env.*
 !.env.example
 
+# 服务端运行数据（账号、会话、每个账号的数据，绝不入库）
+server/data/
+
 # 本地 AI 工作区记忆与草稿
 .workbuddy-ai/
