@@ -195,7 +195,7 @@ sha256_of() {
 step "1/5 Fetching source ($REPO_URL @ $REF)"
 if [[ -d "$SRC_DIR/.git" ]]; then
   git -C "$SRC_DIR" remote set-url origin "$REPO_URL" 2>/dev/null || true
-  if git -C "$SRC_DIR" fetch -q --depth 1 origin "$REF" 2>/dev/null; then
+  if git -C "$SRC_DIR" fetch -q origin "$REF" 2>/dev/null; then
     git -C "$SRC_DIR" reset -q --hard FETCH_HEAD
     log "checkout updated: $(git -C "$SRC_DIR" rev-parse --short HEAD) $(git -C "$SRC_DIR" log -1 --format=%s | cut -c1-60)"
   else
