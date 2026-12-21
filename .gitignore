@@ -28,6 +28,10 @@ website/updates/
 deploy/*.zip
 deploy/split/
 
+# 更新清单小文件需要入库（安装包本体由 GitHub Releases 托管）
+!deploy/feed/desktop/*.blockmap
+!deploy/feed/desktop/*.yml
+
 # Android 构建产物与本地工具链
 .android-build/
 android/.gradle/
