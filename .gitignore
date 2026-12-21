@@ -1,0 +1,57 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build-dist/
+output/
+.shots/
+.mshots/
+.tmp/
+.electron-test*/
+.preview.log
+*.log
+
+# 桌面端安装包与更新源（由 npm run release 生成，体积大，不纳入仓库）
+release/
+release-out*/
+release-dist/
+*.exe
+*.blockmap
+*.dmg
+*.AppImage
+
+# 官网发布时由脚本生成的内容（源文件在 website/ 与 scripts/）
+website/app/
+website/download/
+website/updates/
+
+# 服务器部署包（由 scripts/release.mjs / 手工打包生成，含大体积分卷）
+deploy/*.zip
+deploy/split/
+
+# Android 构建产物与本地工具链
+.android-build/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/main/res/xml/config.xml
+
+# 签名与密钥（严禁入库）
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+android/keystore.properties
+.env
+.env.*
+!.env.example
+
+# 本地 AI 工作区记忆与草稿
+.workbuddy-ai/
