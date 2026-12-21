@@ -184,8 +184,11 @@ NPM_BIN="$(command -v npm 2>/dev/null || true)"
 log "using npm: $NPM_BIN ($("$NPM_BIN" -v))"
 
 sha256_of() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
-  else shasum -a 256 "$1" | awk '{print $1}'; fi
+  local out
+  if command -v sha256sum >/dev/null 2>&1; then out="$(sha256sum "$1")"
+  else out="$(shasum -a 256 "$1")"; fi
+  # GNU coreutils prefixes the line with a backslash when the file name needs escaping (e.g. drive-letter paths)
+  printf '%s\n' "${out%% *}" | sed 's/^\\//'
 }
 
 # ------------------------------------------------------------------ step 1: source

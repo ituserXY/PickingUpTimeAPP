@@ -95,8 +95,11 @@ step "0/9 Checking preconditions"
 WEBSITE_SHA256="${SHIGUANG_WEBSITE_SHA256:-521caa80ba96f525884050aa0dc1a66c04efa6e2191bf84e237c57084aab7dd9}"
 SERVER_SHA256="${SHIGUANG_SERVER_SHA256:-aa0a317972b0239aac052b9773bbb88ea67e895e4b693d9a342af542e9e25283}"
 sha256_of() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
-  else shasum -a 256 "$1" | awk '{print $1}'; fi
+  local out
+  if command -v sha256sum >/dev/null 2>&1; then out="$(sha256sum "$1")"
+  else out="$(shasum -a 256 "$1")"; fi
+  # GNU coreutils prefixes the line with a backslash when the file name needs escaping (e.g. drive-letter paths)
+  printf '%s\n' "${out%% *}" | sed 's/^\\//'
 }
 
 # Reassemble the split website package (shiguang-web-part01.zip ... part11.zip) when needed.
