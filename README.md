@@ -239,6 +239,31 @@ python -m http.server 4180          # 在 website/ 目录本地预览官网
 4. 合并 Nginx 配置片段（静态站 + `location ^~ /api/` 反代到 `http://127.0.0.1:3100`），重载 Nginx；
 5. 绑定域名并申请 Let's Encrypt 证书 → 开启强制 HTTPS → 按指南验收清单逐项检查（`/api/health`、注册两个账号互不可见、三端登录同步等）。
 
+### 从 GitHub 直接部署（无需上传安装包）
+
+仓库里已包含官网源文件、服务端（`server/` 零依赖）、网页版源码与部署脚本；桌面端 / 安卓安装包放在 GitHub Releases（标签 `v1.2.0`），网页版 `/app/` 由服务器现场构建。给服务器上的 AI 的完整指令见 [`deploy/AI_DEPLOY_FROM_GIT.md`](deploy/AI_DEPLOY_FROM_GIT.md)。手动执行只需两条命令：
+
+```bash
+git clone --depth 1 https://github.com/ituserXY/shiguang.git /opt/shiguang-src
+cd /opt/shiguang-src
+sudo bash deploy/deploy-from-git.sh --domain shiguang.example.com --email you@example.com
+# 只有 IP / 暂不配证书： sudo bash deploy/deploy-from-git.sh --domain 1.2.3.4 --ssl none
+# 国内服务器建议： --npm-registry https://registry.npmmirror.com
+```
+
+脚本依次完成：预检（git / curl / unzip / zip、Node ≥ 20.19 或 ≥ 22.12、npm）→ 拉取/更新代码到 `/opt/shiguang-src` → `npm ci`（跳过 electron 二进制）+ `npm run build` → 从 Releases 下载 3 个安装包到 `release/` 并合入 `deploy/feed/` 的更新清单 → `node scripts/pack-site.mjs` 组装 `website/{app,download,updates}` 与两个部署 zip → 交给 [`deploy/deploy.sh`](deploy/deploy.sh) 完成 Nginx / systemd / 证书 / 10 项验收。幂等，升级时重跑同一条命令即可（保留 `/www/shiguang-server/data`）。
+
+| 参数 | 说明 |
+| --- | --- |
+| `--build-only` | 只构建与打包，不动 Nginx / systemd |
+| `--ref <branch\|tag>` | 指定分支或标签（如 `v1.2.0`），默认 `main` |
+| `--assets-base <url\|dir>` | 安装包来源：镜像前缀或本地目录，默认 GitHub Releases 的 `v<版本>` 地址 |
+| `--npm-registry <url>` | npm 镜像 |
+| `--skip-install` / `--skip-build` | 复用已有 `node_modules` / `dist/` |
+| `--domain / --email / --ssl / --cert / --key / --site-dir / --server-dir / --port` | 原样传给 `deploy.sh` |
+
+> 发新版本时：本地 `npm run release` 构建三端并生成 `release/latest.yml`、`release/*.blockmap`、`release/RELEASE_NOTES.txt` → 把这三类小文件复制到 `deploy/feed/desktop/`（与 `deploy/feed/RELEASE_NOTES.txt`）并提交 → 在 GitHub 创建 `v<版本>` Release 并上传 3 个安装包（Setup / Portable / APK）→ 服务器重跑 `deploy-from-git.sh`。
+
 ### 账号与同步服务端（`server/`）
 
 纯 Node 零依赖，目录结构：`server/index.mjs`（启动入口）、`server/app.mjs`（路由与业务）、`server/store.mjs`（持久化与索引）、`server/package.json`。运行数据在 `DATA_DIR`（默认 `server/data/`）：
@@ -352,7 +377,7 @@ src/
 public/              manifest.webmanifest、sw.js（CACHE 名含 __BUILD_ID__ 构建占位）、PWA 图标（随构建复制到 dist/）
 android/             Capacitor Android 工程（签名配置、图标、启动图、权限、ShiguangUpdaterPlugin 应用内更新插件）
 website/             官方网站静态站（index.html / styles.css / main.js / assets / fonts / updates/ 更新源）
-deploy/              部署包输出（shiguang-website.zip、shiguang-server.zip）与 Nginx 参考配置 shiguang.nginx.conf
+deploy/              部署脚本 deploy.sh / deploy-from-git.sh、AI 部署指令、Nginx 参考配置、feed/ 更新清单与打包输出（*.zip 不入库）
 docs/                界面截图 docs/screenshots、宝塔部署指南
 build/               应用图标 icon.ico / icon.png / tray.png
 scripts/             图标 / 启动图 / PWA 图标 / OG 图 / 官网字体子集 / Android 构建 / 官网打包 / 发版 release.mjs / 服务端测试 / 截图巡检脚本
