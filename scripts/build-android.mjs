@@ -94,7 +94,9 @@ if (!args.has('--skip-sync')) {
 
 // 3) Gradle Release 构建
 const gradle = join(ROOT, 'android', isWin ? 'gradlew.bat' : 'gradlew');
-run(gradle, ['--no-daemon', 'assembleRelease'], { cwd: join(ROOT, 'android'), env, shell: isWin });
+const gradleArgs = ['--no-daemon', 'assembleRelease'];
+if (isWin && /[^\x00-\x7F]/.test(ROOT)) gradleArgs.push('-Pandroid.overridePathCheck=true');
+run(gradle, gradleArgs, { cwd: join(ROOT, 'android'), env, shell: isWin });
 
 // 4) 复制产物到 release/ 与 website/download/
 const apk = join(ROOT, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');

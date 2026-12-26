@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   Check,
@@ -19,7 +19,7 @@ import {
 import { useAppStore } from '../store/useAppStore';
 import { PRIORITY_META, PRIORITY_OPTIONS } from '../lib/constants';
 import { filterTasks, getGoalLinkedTasks } from '../lib/analytics';
-import { formatDateWithWeek, relativeDayLabel, todayStr } from '../lib/date';
+import { addDaysStr, formatDateWithWeek, relativeDayLabel, todayStr } from '../lib/date';
 import type { Task, TaskFilters } from '../types';
 import { EmptyState } from '../components/EmptyState';
 
@@ -49,6 +49,8 @@ export function TasksPage() {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
 
+  const [selection, select] = useState<string[] | null>(null);
+  const touch = useRef<{x:number;y:number} | null>(null);
   const today = todayStr();
 
   const baseFilters: TaskFilters = { ...filters, status: 'all' };
@@ -64,6 +66,15 @@ export function TasksPage() {
   );
 
   const visible = useMemo(() => filterTasks(data.tasks, filters, today), [data.tasks, filters, today]);
+
+  const selected = visible.filter(t => selection?.includes(t.id));
+  const batch = (changes: Partial<Task>) => {
+    const ids = new Set(selected.map(t => t.id));
+    const updatedAt = new Date().toISOString();
+    useAppStore.setState({data:{...data,tasks:data.tasks.map(t => ids.has(t.id) ? {...t,...changes,updatedAt} : t)}});
+    select(null);
+    addToast({type:'success',title:'已更新 '+ids.size+' 项待办'});
+  };
 
   const groups = useMemo<Group[]>(() => {
     const byOrder = (a: Task, b: Task) => a.order - b.order;
@@ -110,7 +121,7 @@ export function TasksPage() {
   const handleDelete = (task: Task) => {
     askConfirm({
       title: '删除这条待办？',
-      message: `「${task.title}」将被永久删除，无法恢复。`,
+      message: `「${task.title}」将移入设置中的待办回收站。`,
       confirmLabel: '删除待办',
       tone: 'danger',
       onConfirm: () => {
@@ -123,7 +134,7 @@ export function TasksPage() {
   const handleClearCompleted = () => {
     askConfirm({
       title: '清理所有已完成待办？',
-      message: '所有标记为已完成的待办会被移除，这个操作无法撤销。',
+      message: '已完成待办将移入回收站。回收站仅保留最近 100 项。',
       confirmLabel: '清理已完成',
       tone: 'danger',
       onConfirm: clearCompletedTasks,
@@ -238,6 +249,18 @@ export function TasksPage() {
         </div>
       )}
 
+      {visible.length > 0 && <div className="batch-tools">
+        <button className="link-btn" onClick={() => select(selection ? null : [])}>{selection ? '取消多选' : '批量操作'}</button>
+        {selection && <>
+          <button className="link-btn" onClick={() => select(selected.length === visible.length ? [] : visible.map(t => t.id))}>全选 · {selected.length}/{visible.length}</button>
+          <button className="btn btn-secondary btn-sm" disabled={!selected.length} onClick={() => batch({dueDate:today})}>安排到今天</button>
+          <button className="btn btn-secondary btn-sm" disabled={!selected.length} onClick={() => batch({dueDate:addDaysStr(today,1)})}>安排到明天</button>
+          <select className="input" aria-label="移动到清单" value="" disabled={!selected.length} onChange={e => batch({listId:e.target.value})}>
+            <option value="" disabled>移动到清单</option>
+            {data.lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </>}
+      </div>}
       <div className="task-list-panel card">
         {visible.length === 0 ? (
           data.tasks.length === 0 ? (
@@ -295,7 +318,21 @@ export function TasksPage() {
                     <div
                       key={task.id}
                       className={`task-row ${task.completed ? 'completed' : ''} ${draggingId === task.id ? 'dragging' : ''} ${dragOverId === task.id && draggingId !== task.id ? 'drag-over' : ''}`}
-                      draggable={isDraggable}
+                      onTouchStart={e => {
+                        const point = e.touches[0];
+                        touch.current = !selection && e.touches.length === 1 ? {x:point.clientX,y:point.clientY} : null;
+                      }}
+                      onTouchEnd={e => {
+                        const start = touch.current;
+                        touch.current = null;
+                        if (!start) return;
+                        const point = e.changedTouches[0];
+                        const dx = point.clientX - start.x;
+                        if (Math.abs(dx) < 85 || Math.abs(point.clientY-start.y) > 30) return;
+                        if (dx < 0) handleDelete(task);
+                        else if (!task.completed) toggleTask(task.id);
+                      }}
+                      draggable={isDraggable && !selection}
                       onDragStart={(e) => {
                         if (!isDraggable) return;
                         setDraggingId(task.id);
@@ -322,9 +359,11 @@ export function TasksPage() {
                         setDragOverId(null);
                       }}
                     >
+                      {selection ? <input type="checkbox" aria-label={'选择 '+task.title} checked={selection.includes(task.id)}
+                        onChange={e => select(e.target.checked ? [...selection,task.id] : selection.filter(id => id !== task.id))}/> :
                       <span className={`drag-handle ${isDraggable ? '' : 'hidden'}`} title="拖动排序">
                         <GripVertical size={15} />
-                      </span>
+                      </span>}
                       <button
                         className={`t-check ${task.completed ? 'checked' : ''}`}
                         style={{ ['--check-color' as string]: checkColor }}

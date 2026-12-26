@@ -1,3 +1,4 @@
+import { registerPlugin } from '@capacitor/core';
 import type { UpdateState } from '../types';
 import { APP_VERSION } from './appVersion';
 import { getApiBase } from './cloud';
@@ -122,7 +123,6 @@ interface UpdaterPlugin {
 }
 
 async function getUpdaterPlugin(): Promise<UpdaterPlugin> {
-  const { registerPlugin } = await import('@capacitor/core');
   return registerPlugin<UpdaterPlugin>('ShiguangUpdater');
 }
 

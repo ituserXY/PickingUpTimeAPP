@@ -4,7 +4,7 @@
 #
 #  What it does (idempotent, safe to re-run for upgrades):
 #    0) preconditions: root, git / curl / unzip / zip, Node >= 20.19 + npm (installs NodeSource 22.x when missing)
-#    1) git clone / fetch https://github.com/ituserXY/shiguang.git (main)  -> /opt/shiguang-src
+#    1) git clone / fetch https://github.com/ituserXY/PickingUpTimeAPP.git (main)  -> /opt/shiguang-src
 #    2) npm ci (electron binary download skipped) + npm run build          -> dist/ (web app / PWA)
 #    3) download the 3 installers from GitHub Releases (v<version>)        -> release/
 #       + copy the small update-feed files committed under deploy/feed/
@@ -17,12 +17,12 @@
 #    sudo bash deploy/deploy-from-git.sh --domain 1.2.3.4 --ssl none
 #
 #  Own options:
-#    --repo <url>          git repo (default https://github.com/ituserXY/shiguang.git)
+#    --repo <url>          git repo (default https://github.com/ituserXY/PickingUpTimeAPP.git)
 #    --ref <branch|tag>    git ref (default main)
 #    --version <x.y.z>     release version (default: package.json of the checkout)
 #    --src-dir <dir>       checkout dir (default /opt/shiguang-src)
 #    --assets-base <url>   where installers come from; URL prefix or local directory
-#                          (default https://github.com/ituserXY/shiguang/releases/download/v<version>)
+#                          (default https://github.com/ituserXY/PickingUpTimeAPP/releases/download/v<version>)
 #    --npm-registry <url>  npm registry (e.g. https://registry.npmmirror.com in mainland China)
 #    --skip-install        reuse existing node_modules (skip npm ci)
 #    --skip-build          reuse existing dist/ (skip npm ci + npm run build)
@@ -34,7 +34,7 @@
 # ============================================================
 set -euo pipefail
 
-REPO_URL="https://github.com/ituserXY/shiguang.git"
+REPO_URL="https://github.com/ituserXY/PickingUpTimeAPP.git"
 REF="main"
 VERSION_OPT=""
 SRC_DIR="/opt/shiguang-src"
@@ -58,12 +58,12 @@ Shiguang · deploy straight from GitHub
   sudo bash deploy/deploy-from-git.sh --domain <fqdn> [options] [deploy.sh options]
 
 Own options:
-  --repo <url>          git repo (default https://github.com/ituserXY/shiguang.git)
+  --repo <url>          git repo (default https://github.com/ituserXY/PickingUpTimeAPP.git)
   --ref <branch|tag>    git ref (default main)
   --version <x.y.z>     release version (default: package.json of the checkout)
   --src-dir <dir>       checkout dir (default /opt/shiguang-src)
   --assets-base <url>   installer source: URL prefix or local dir
-                        (default https://github.com/ituserXY/shiguang/releases/download/v<version>)
+                        (default https://github.com/ituserXY/PickingUpTimeAPP/releases/download/v<version>)
   --npm-registry <url>  npm registry (use https://registry.npmmirror.com in mainland China)
   --skip-install        skip npm ci (reuse node_modules)
   --skip-build          skip npm ci + npm run build (reuse dist/)
@@ -237,7 +237,7 @@ fi
 step "3/5 Fetching installers for v$VERSION"
 RELEASE_DIR="$SRC_DIR/release"
 mkdir -p "$RELEASE_DIR"
-[[ -n "$ASSETS_BASE" ]] || ASSETS_BASE="https://github.com/ituserXY/shiguang/releases/download/v${VERSION}"
+[[ -n "$ASSETS_BASE" ]] || ASSETS_BASE="https://github.com/ituserXY/PickingUpTimeAPP/releases/download/v${VERSION}"
 log "assets base: $ASSETS_BASE"
 
 ASSETS=(
@@ -259,7 +259,7 @@ for f in "${ASSETS[@]}"; do
     log "  downloading $f ..."
     if ! curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 -o "$RELEASE_DIR/$f.part" "$url"; then
       rm -f "$RELEASE_DIR/$f.part"
-      die "failed to download $url -- if github.com is slow/blocked on this server, download the 3 files from https://github.com/ituserXY/shiguang/releases/tag/v${VERSION} and put them into $RELEASE_DIR/ (or pass --assets-base <mirror-url-or-local-dir>), then re-run."
+      die "failed to download $url -- if github.com is slow/blocked on this server, download the 3 files from https://github.com/ituserXY/PickingUpTimeAPP/releases/tag/v${VERSION} and put them into $RELEASE_DIR/ (or pass --assets-base <mirror-url-or-local-dir>), then re-run."
     fi
     mv -f "$RELEASE_DIR/$f.part" "$RELEASE_DIR/$f"
     log "  saved $f ($(du -h "$RELEASE_DIR/$f" | awk '{print $1}'))"

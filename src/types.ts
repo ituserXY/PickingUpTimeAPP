@@ -113,7 +113,16 @@ export interface Settings {
   soundEnabled: boolean;
 }
 
+export interface Habit {
+  id: string;
+  title: string;
+  dates: string[];
+}
 export interface AppData {
+  habits?: Habit[];
+  trash?: (Task & { deletedAt: string })[];
+  dailyPicks?: { id: string; taskIds: string[] }[];
+
   version: number;
   tasks: Task[];
   lists: TaskList[];
@@ -249,6 +258,12 @@ export interface DesktopApi {
   resetBounds: () => Promise<boolean>;
   getAppInfo: (userId?: string | null) => Promise<{ version: string; platform: string; dataPath: string; isPackaged: boolean }>;
   openDataFolder: () => Promise<boolean>;
+  toggleBoard?: () => void;
+  boardItems?: (rows: {id:string;title:string}[]) => void;
+  onBoardDone?: (cb:(id:string)=>void) => () => void;
+  toggleMini?: () => void;
+  miniTime?: (value: string) => void;
+  setTodayCount?: (count: number) => void;
   setCloseToTray: (value: boolean) => void;
   onMaximizedChange: (cb: (value: boolean) => void) => () => void;
   onQuickAdd: (cb: () => void) => () => void;

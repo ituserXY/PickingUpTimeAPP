@@ -14,6 +14,7 @@ export interface QuickParseResult {
   hasExplicitDate: boolean;
   hasExplicitTime: boolean;
   raw: string;
+  reminder: number | null;
 }
 
 const CN_NUM: Record<string, number> = {
@@ -53,6 +54,7 @@ function applyPeriod(hour: number, period: 'am' | 'pm' | 'noon' | null): number 
 }
 
 function weekdayFromChar(ch: string): number {
+  if (/^[1-7]$/.test(ch)) return Number(ch) % 7;
   if (ch === '日' || ch === '天') return 0;
   if (CN_NUM[ch] !== undefined) {
     const n = CN_NUM[ch];
@@ -90,6 +92,33 @@ export function parseQuickAdd(input: string, lists: TaskList[], baseDate: string
     if (p) period = p;
   };
 
+  let reminder: number | null = null;
+  text = text.replace(/([一二]?十[一二三四五六七八九]?|[一二三四五六七八九])(?=点|天后)/g, (_, n: string) => {
+    if (!n.includes('十')) return String(CN_NUM[n]);
+    const [a,b] = n.split('十');
+    return String((CN_NUM[a] || 1) * 10 + (CN_NUM[b] || 0));
+  })
+    .replace(/(每天|每工作日|每周[一二三四五六日天])(?=\S)/g, '$1 ');
+  text = text.replace(/(?:^|\s)(\d{1,3})天后(?:提醒我)?/, (_, n) => {
+    dueDate = addDaysStr(baseDate, Number(n));
+    hasExplicitDate = true;
+    return ' ';
+  });
+  text = text.replace(/(?:^|\s)每个?月(\d{1,2})[号日]/, (match, value) => {
+    const day = Number(value);
+    if (day < 1 || day > 31) return match;
+    const start = parseDateStr(baseDate);
+    for (let offset = 0; offset < 12; offset++) {
+      const candidate = new Date(start.getFullYear(), start.getMonth()+offset, day);
+      if (candidate.getDate() === day && candidate >= start) {
+        dueDate = toDateStr(candidate);
+        hasExplicitDate = true;
+        presetRecurrence = 'monthly';
+        return ' ';
+      }
+    }
+    return match;
+  });
   // 0. All-day hint
   if (/(?:^|\s)全天(?=\s|$)/.test(text)) {
     allDayHint = true;
@@ -220,6 +249,11 @@ export function parseQuickAdd(input: string, lists: TaskList[], baseDate: string
     }
   }
 
+  if (dueTime) text = text.replace(/提前\s*(\d{1,3})\s*(分钟|小时|天)提醒(?:我)?/, (_, n, unit) => {
+    reminder = Number(n) * (unit === '天' ? 1440 : unit === '小时' ? 60 : 1);
+    return ' ';
+  });
+
   // 7. Priority tokens
   let priority: Priority = 'none';
   const priorityRules: { re: RegExp; value: Priority }[] = [
@@ -306,6 +340,7 @@ export function parseQuickAdd(input: string, lists: TaskList[], baseDate: string
     allDayHint,
     hasExplicitDate,
     hasExplicitTime: !!dueTime,
+    reminder,
     raw,
   };
 }

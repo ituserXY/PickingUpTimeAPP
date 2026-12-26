@@ -1,3 +1,6 @@
+import {acceptSnapshot,storageKey,tabBase} from '../lib/storage';
+import { mergeData } from '../lib/merge';
+import { getBase, rememberBase, backup } from '../lib/history';
 import { create } from 'zustand';
 import type {
   AccentKey,
@@ -312,7 +315,7 @@ function clearSyncTimers(): void {
 function hasMeaningfulData(raw: AppData | null): boolean {
   if (!raw) return false;
   return (
-    (raw.tasks?.length ?? 0) + (raw.events?.length ?? 0) + (raw.goals?.length ?? 0) + (raw.focusSessions?.length ?? 0) > 0
+    (raw.habits?.length ?? 0) + (raw.tasks?.length ?? 0) + (raw.events?.length ?? 0) + (raw.goals?.length ?? 0) + (raw.focusSessions?.length ?? 0) > 0
   );
 }
 
@@ -350,6 +353,28 @@ function applyUserData(data: AppData): void {
 }
 
 /** 本地数据变化后：标记待同步并防抖推送 */
+async function reconcileCloud(server: CloudSnapshot) {
+  const current = useAppStore.getState();
+  const id = current.user?.id;
+  if (!id || !current.token) return;
+  const base = await getBase(id).catch(() => undefined);
+  const latest = useAppStore.getState();
+  if (latest.token !== current.token || latest.user?.id !== id) return;
+  if (server.data && base && base.version === syncMeta.version && server.version > base.version) {
+    const remote = normalizeData(server.data);
+    const merged = mergeData(normalizeData(base.data), normalizeData(latest.data), remote);
+    if (merged) {
+      syncMeta = { version: server.version, lastSyncedAt: server.updatedAt, dirty: true };
+      void rememberBase(id, server.version, remote);
+      useAppStore.setState({ data: merged, syncPending: true });
+      schedulePush(200);
+      latest.addToast({type:'success', title:'已合并其他设备上的改动'});
+      return;
+    }
+  }
+  useAppStore.setState({ conflict: { server }, syncStatus: 'conflict', syncError: null, syncPending: true });
+}
+
 function schedulePush(delay = 1200): void {
   const s = useAppStore.getState();
   if (!s.token || !s.user || s.pendingImport || s.conflict) return;
@@ -456,6 +481,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     }
 
     if (snap.data) {
+      if (!local || !meta.dirty) void rememberBase(auth.user.id, snap.version, snap.data);
       // 账号云端已有数据
       if (!local) {
         // 本机没有缓存（新设备）：采用云端
@@ -474,7 +500,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           await persistAccount();
         } else {
           await persistAccount();
-          set({ conflict: { server: snap }, syncStatus: 'conflict', syncPending: true });
+          await reconcileCloud(snap);
         }
       } else if (meta.version !== snap.version) {
         applyUserData(normalizeData(snap.data));
@@ -561,6 +587,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       if (stored) {
         syncMeta = loadMeta(stored.user.id);
         const raw = await getDesktop().loadData(stored.user.id);
+        if (!raw) syncMeta = { version: 0, dirty: false, lastSyncedAt: null };
         const data = raw ? normalizeData(raw) : createEmptyData(accountSettings(stored.user, DEFAULT_SETTINGS, stored.user.nickname));
         suppressDirty = true;
         set({
@@ -761,8 +788,11 @@ export const useAppStore = create<AppStore>((set, get) => {
 
   deleteTask: (id) => {
     const state = get();
+    const task = state.data.tasks.find(t => t.id === id);
+    if (!task) return;
+    const trash = [{ ...task, deletedAt: new Date().toISOString() }, ...(state.data.trash || [])].slice(0,100);
     set({
-      data: { ...state.data, tasks: state.data.tasks.filter((t) => t.id !== id) },
+      data: { ...state.data, trash, tasks: state.data.tasks.filter((t) => t.id !== id) },
       taskDetailId: state.taskDetailId === id ? null : state.taskDetailId,
     });
   },
@@ -863,7 +893,9 @@ export const useAppStore = create<AppStore>((set, get) => {
   clearCompletedTasks: () => {
     const state = get();
     const removed = state.data.tasks.filter((t) => t.completed).length;
-    set({ data: { ...state.data, tasks: state.data.tasks.filter((t) => !t.completed) } });
+    const deletedAt = new Date().toISOString();
+    const trash = [...state.data.tasks.filter(t => t.completed).map(t => ({...t, deletedAt})), ...(state.data.trash || [])].slice(0,100);
+    set({ data: { ...state.data, trash, tasks: state.data.tasks.filter((t) => !t.completed) } });
     if (removed > 0) {
       get().addToast({ type: 'success', title: `已清理 ${removed} 项已完成待办` });
     }
@@ -1386,6 +1418,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     set({ syncStatus: 'syncing', syncError: null });
     try {
       const res = await apiPushData(s.token, pushedData, syncMeta.version);
+      if (get().token !== s.token) return;
+      void rememberBase(s.user.id, res.version, pushedData);
       const stillSame = get().data === pushedData;
       syncMeta = { version: res.version, lastSyncedAt: res.updatedAt, dirty: !stillSame };
       saveMeta(s.user.id, syncMeta);
@@ -1397,12 +1431,13 @@ export const useAppStore = create<AppStore>((set, get) => {
       });
       if (!stillSame) schedulePush(300);
     } catch (err) {
+      if (get().token !== s.token) return;
       if (err instanceof CloudError && err.status === 409) {
         const server = snapshotFromConflict(err);
         if (server) {
           syncMeta = { ...syncMeta, dirty: true };
           saveMeta(s.user.id, syncMeta);
-          set({ conflict: { server }, syncStatus: 'conflict', syncError: null, syncPending: true });
+          await reconcileCloud(server);
         }
       } else {
         handleSyncError(err);
@@ -1429,7 +1464,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     try {
       const snap = await apiFetchData(s.token);
       const latest = get();
-      if (!latest.token || !latest.user) return;
+      if (latest.token !== s.token || !latest.user) return;
       if (!snap.data) {
         // 云端还没有数据：把本机当前数据作为初始版本上传
         syncMeta = { ...syncMeta, dirty: true };
@@ -1441,13 +1476,14 @@ export const useAppStore = create<AppStore>((set, get) => {
       if (syncMeta.dirty) {
         // 拉取期间本机又产生了改动
         if (snap.version !== syncMeta.version) {
-          set({ conflict: { server: snap }, syncStatus: 'conflict', syncPending: true });
+          await reconcileCloud(snap);
         } else {
           syncInFlight = false;
           await get().pushSync();
         }
         return;
       }
+      void rememberBase(latest.user.id, snap.version, snap.data);
       if (snap.version !== syncMeta.version) {
         applyUserData(normalizeData(snap.data));
         void getDesktop().saveData(get().data, latest.user.id);
@@ -1470,6 +1506,15 @@ export const useAppStore = create<AppStore>((set, get) => {
     const s = get();
     if (!s.conflict || !s.user) return;
     const server = s.conflict.server;
+    try {
+      await backup(s.user.id, s.data, '解决冲突前 · 本机');
+      if (server.data) await backup(s.user.id, server.data, '解决冲突前 · 云端');
+    } catch {
+      s.addToast({type:'error',title:'备份失败，未覆盖数据'});
+      return;
+    }
+    if (get().token !== s.token || get().data !== s.data || s.conflict !== get().conflict) return;
+    if (server.data) void rememberBase(s.user.id, server.version, server.data);
     if (choice === 'cloud') {
       if (server.data) {
         applyUserData(normalizeData(server.data));
@@ -1589,3 +1634,32 @@ useAppStore.subscribe((state, prev) => {
   if (!state.token || !state.user) return;
   schedulePush();
 });
+
+export function receiveTabChange(key:string|null) {
+  const s=useAppStore.getState();
+  if(!s.hydrated || s.pendingImport || !key || key!==storageKey(s.user?.id)) return;
+  const raw=localStorage.getItem(key);
+  const old=tabBase(key);
+  if(!raw || raw===old) return;
+  let incoming:AppData;
+  let base:AppData|null;
+  try {
+    incoming=JSON.parse(raw);
+    base=old?JSON.parse(old):null;
+    if(!Array.isArray(incoming.tasks)||!incoming.settings) return;
+  } catch {return;}
+  acceptSnapshot(key,raw);
+  const merged=base?mergeData(base,s.data,incoming):incoming;
+  if(!merged){
+    // Keep the shared version active and retain this tab's edit for recovery.
+    void backup(s.user?.id || 'guest',s.data,'标签页冲突前').then(()=>{
+      s.addToast({type:'warning',title:'另一标签页也修改了同一记录',message:'已保留共享版本。当前标签页的修改可在设置的历史备份中找回。'});
+    }).catch(()=>{s.addToast({type:'error',title:'冲突备份失败，请导出本页副本',actionLabel:'导出',action:()=>{void getDesktop().exportData(s.data);}});});
+  }
+  const next=merged?{...merged,meta:incoming.meta}:incoming;
+  const needsSave=JSON.stringify(next)!==raw;
+  if(s.user && !syncInFlight) syncMeta=loadMeta(s.user.id);
+  suppressDirty=true;
+  try {useAppStore.setState({data:next});} finally {suppressDirty=false;}
+  if(needsSave && s.token) schedulePush(350);
+}

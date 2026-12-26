@@ -123,7 +123,7 @@ export function createApiServer(options = {}) {
   const tokenTtlMs = options.tokenTtlMs ?? 30 * 24 * 60 * 60 * 1000;
   const now = options.now ?? (() => Date.now());
   const apiName = options.name ?? 'shiguang-api';
-  const version = options.version ?? '1.2.0';
+  const version = options.version ?? '2.0.0';
   const rateLimit = { ...DEFAULT_RATE_LIMIT, ...(options.rateLimit || {}) };
   const store = new JsonStore(dataDir);
   const ready = store.init();
@@ -203,6 +203,7 @@ export function createApiServer(options = {}) {
     return token;
   }
 
+  const assistantRequests = new Map();
   async function authenticate(req) {
     const header = req.headers.authorization || '';
     const match = /^Bearer\s+(.+)$/i.exec(header);
@@ -351,6 +352,32 @@ export function createApiServer(options = {}) {
       }
 
       // ---------------- 用户数据（严格按令牌归属隔离） ----------------
+      if (pathname === '/api/assistant' && method === 'POST') {
+        const {user} = await authenticate(req);
+        const {kind,text} = await readBody(req);
+        if (!['steps','review'].includes(kind) || typeof text !== 'string' || !text.trim() || text.length > 1500)
+          throw new ApiError(400,'invalid_prompt','内容为空或过长');
+        const {SHIGUANG_AI_URL:url, SHIGUANG_AI_MODEL:model, SHIGUANG_AI_KEY:key}=process.env;
+        if (!url || !model) throw new ApiError(503,'ai_unavailable','管理员尚未配置 AI 服务，可使用本地建议');
+        if (!/^https:\/\//.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url))
+          throw new ApiError(503,'invalid_provider','模型地址配置无效');
+        const recent=(assistantRequests.get(user.id)||[]).filter(t=>now()-t<3600000);
+        if(recent.length>=20) throw new ApiError(429,'quota','每个账号每小时最多生成 20 次');
+        assistantRequests.set(user.id,[...recent,now()]);
+        try {
+          const prompt=kind==='steps'?'把任务标题拆为 3 至 6 项可执行的中文子任务，每行一项，不编号，不要解释。':
+            '用中文依据统计写一份不超过 180 字的复盘，说明一个观察和两条具体建议，不推测未提供的事实。';
+          const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(40000),
+            headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},
+            body:JSON.stringify({model,max_tokens:512,messages:[{role:'system',content:prompt},{role:'user',content:text}]})});
+          if(!response.ok) throw Error();
+          const answer=(await response.json()).choices?.[0]?.message?.content;
+          if(typeof answer!=='string'||!answer.trim()) throw Error();
+          json(res,200,{answer:answer.trim().slice(0,1500)},corsHeaders);
+        } catch {throw new ApiError(502,'ai_failed','模型暂时不可用，请稍后重试或使用本地建议');}
+        return;
+      }
+
       if (pathname === '/api/data' && method === 'GET') {
         const { user } = await authenticate(req);
         const record = await store.getData(user.id);
@@ -370,6 +397,10 @@ export function createApiServer(options = {}) {
           const current = await store.getData(user.id);
           if (baseVersion !== current.version) {
             return { conflict: true, current };
+          }
+          // Preserve collections that pre-1.3 clients do not understand.
+          for (const key of ['habits','trash','dailyPicks']) {
+            if (!(key in body.data) && Array.isArray(current.data?.[key])) body.data[key]=current.data[key];
           }
           const next = { version: current.version + 1, updatedAt: new Date(now()).toISOString(), data: body.data };
           await store.saveData(user.id, next);

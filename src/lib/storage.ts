@@ -6,7 +6,7 @@ const STORAGE_KEY = 'shiguang-data-v1';
 const USER_ID_RE = /^u_[a-z0-9]+$/;
 
 /** 数据命名空间：游客使用原 key，登录用户按 userId 使用独立 key，互不串读 */
-function storageKey(userId?: string | null): string {
+export function storageKey(userId?: string | null): string {
   if (userId && USER_ID_RE.test(userId)) return `${STORAGE_KEY}:${userId}`;
   return STORAGE_KEY;
 }
@@ -33,12 +33,19 @@ function defaultUpdateState(platform: UpdateState['platform']): UpdateState {
   };
 }
 
+// Mirror the last accepted local snapshot so a stale background tab cannot
+// overwrite more recent edits when it flushes on hide or unload.
+const seen = new Map<string,string|null>();
+export function acceptSnapshot(key:string,raw:string) { seen.set(key,raw); }
+export function tabBase(key:string) { return seen.get(key); }
+
 const webAdapter: DesktopApi = {
   isDesktop: false,
   platform: 'web',
   async loadData(userId) {
     try {
       const raw = localStorage.getItem(storageKey(userId));
+      seen.set(storageKey(userId),raw);
       if (!raw) return null;
       return JSON.parse(raw) as AppData;
     } catch {
@@ -47,7 +54,15 @@ const webAdapter: DesktopApi = {
   },
   async saveData(data, userId) {
     try {
-      localStorage.setItem(storageKey(userId), JSON.stringify(data));
+      const key=storageKey(userId);
+      const encoded=JSON.stringify(data);
+      const raw=localStorage.getItem(key);
+      if(!isNativeApp() && seen.has(key) && raw && raw!==seen.get(key) && raw!==encoded) {
+        window.dispatchEvent(new CustomEvent('shiguang-tab-change',{detail:key}));
+        return {ok:true};
+      }
+      if(encoded!==raw) localStorage.setItem(key,encoded);
+      seen.set(key,encoded);
       return { ok: true };
     } catch (err) {
       return { ok: false, error: String(err) };

@@ -33,7 +33,7 @@ function hashId(key: string): number {
   return (Math.abs(h) % 2147483000) + 1;
 }
 
-async function ensureNotificationPermission(): Promise<boolean> {
+export async function ensureNotificationPermission(): Promise<boolean> {
   try {
     const { LocalNotifications } = await import('@capacitor/local-notifications');
     const current = await LocalNotifications.checkPermissions();
@@ -114,23 +114,30 @@ export async function nativeNotify(payload: { title: string; body: string; id?: 
 
 /**
  * 把待办 / 日程的提醒预先调度为系统本地通知：
- * 即使 App 被切到后台或关闭，也能在到点时收到提醒（未来 30 天内、最多 50 条）。
+ * 即使 App 被切到后台或关闭，也能在到点时收到提醒（按时间保留最近 128 条，回到前台时补充）。
  */
-export async function syncScheduledReminders(data: AppData): Promise<void> {
+let queue = Promise.resolve();
+let scheduled = new Set<number>();
+export function alreadyScheduled(key: string) { return scheduled.has(hashId(key)); }
+export function syncScheduledReminders(data: AppData): Promise<void> {
+  queue = queue.then(() => reconcile(data));
+  return queue;
+}
+async function reconcile(data: AppData): Promise<void> {
   try {
     const { LocalNotifications } = await import('@capacitor/local-notifications');
     const perm = await LocalNotifications.checkPermissions();
-    if (perm.display !== 'granted') return;
+    if (perm.display !== 'granted' && (!data.settings.notifications || perm.display === 'denied' || !(await ensureNotificationPermission()))) return;
 
     const now = Date.now();
-    const horizon = now + 30 * 24 * 3600 * 1000;
+
     const items: { id: number; title: string; body: string; at: Date }[] = [];
 
     for (const t of data.tasks) {
       if (t.completed || !t.dueDate || !t.dueTime || t.reminder === null) continue;
       const due = new Date(`${t.dueDate}T${t.dueTime}:00`).getTime();
       const at = due - t.reminder * 60000;
-      if (!Number.isFinite(at) || at <= now + 30000 || at > horizon) continue;
+      if (!Number.isFinite(at) || at <= now) continue;
       items.push({
         id: hashId(`task:${t.id}:${t.dueDate}:${t.dueTime}:${t.reminder}`),
         title: '待办提醒',
@@ -144,7 +151,7 @@ export async function syncScheduledReminders(data: AppData): Promise<void> {
       const baseTime = e.allDay || !e.startTime ? '09:00' : e.startTime;
       const base = new Date(`${e.date}T${baseTime}:00`).getTime();
       const at = base - e.reminder * 60000;
-      if (!Number.isFinite(at) || at <= now + 30000 || at > horizon) continue;
+      if (!Number.isFinite(at) || at <= now) continue;
       items.push({
         id: hashId(`event:${e.id}:${e.date}:${e.startTime || 'allday'}:${e.reminder}`),
         title: '日程提醒',
@@ -154,21 +161,26 @@ export async function syncScheduledReminders(data: AppData): Promise<void> {
     }
 
     const pending = await LocalNotifications.getPending();
-    if (pending.notifications.length > 0) {
-      await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
-    }
-
-    const keep = items.sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, 50);
+    const wanted = data.settings.notifications
+      ? items.sort((a,b) => a.at.getTime() - b.at.getTime()).slice(0, 128) : [];
+    const ids = new Set(wanted.map(it => it.id));
+    const obsolete = pending.notifications.filter(n => !ids.has(n.id) && (!n.schedule?.at || new Date(n.schedule.at).getTime() > now + 1000));
+    const keep = wanted.filter(it => !pending.notifications.some(n =>
+      n.id === it.id && n.body === it.body && n.title === it.title &&
+      n.schedule?.at && new Date(n.schedule.at).getTime() === it.at.getTime()));
+    if (obsolete.length) await LocalNotifications.cancel({ notifications: obsolete.map(({id}) => ({id})) });
     if (keep.length > 0) {
       await LocalNotifications.schedule({
         notifications: keep.map((it) => ({
           id: it.id,
           title: it.title,
           body: it.body,
+          extra: { source: "planner" },
           schedule: { at: it.at },
         })),
       });
     }
+    scheduled = ids;
   } catch {
     /* 原生提醒调度失败不影响应用内提醒 */
   }

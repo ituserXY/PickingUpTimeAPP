@@ -687,6 +687,7 @@ export function createSeedData(now: Date = new Date()): AppData {
 
   return {
     version: 1,
+    habits: [], trash: [], dailyPicks: [],
     tasks,
     lists,
     tags,
@@ -705,6 +706,7 @@ export function createEmptyData(settings: Settings = DEFAULT_SETTINGS): AppData 
   const now = new Date();
   return {
     version: 1,
+    habits: [], trash: [], dailyPicks: [],
     tasks: [],
     lists: [
       { id: 'list-inbox', name: '收件箱', color: '#6B7A88', order: 0 },
@@ -773,6 +775,9 @@ export function normalizeData(raw: Partial<AppData> | null | undefined): AppData
       updatedAt: new Date().toISOString(),
       ...(g as object),
     })) as unknown as Goal[],
+    habits: Array.isArray(raw.habits) ? raw.habits.filter(h => h && typeof h.title === 'string' && Array.isArray(h.dates)) : [],
+    trash: Array.isArray(raw.trash) ? raw.trash.filter(t => t && typeof t.title === 'string' && typeof t.deletedAt === 'string') : [],
+    dailyPicks: Array.isArray(raw.dailyPicks) ? raw.dailyPicks.filter(p => p && Array.isArray(p.taskIds)) : [],
     focusSessions: Array.isArray(raw.focusSessions) ? raw.focusSessions : [],
     settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
     meta: {

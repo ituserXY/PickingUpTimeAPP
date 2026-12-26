@@ -72,8 +72,8 @@ export function Topbar() {
 
       <div className="topbar-actions">
         {!isDesktop && (
-          <span className="web-badge" title="当前为浏览器预览，数据保存在本地浏览器中">
-            网页预览
+          <span className="web-badge" title="拾光网页版">
+            网页版
           </span>
         )}
         <div className="streak-pill" title={`已连续 ${streak} 天完成任务或专注`}>

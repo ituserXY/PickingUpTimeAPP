@@ -15,6 +15,16 @@ contextBridge.exposeInMainWorld('shiguang', {
   resetBounds: () => ipcRenderer.invoke('window:reset-bounds'),
   getAppInfo: (userId) => ipcRenderer.invoke('app:info', userId ?? null),
   openDataFolder: () => ipcRenderer.invoke('app:open-data-folder'),
+  toggleBoard: () => ipcRenderer.send('board:toggle'),
+  boardItems: rows => ipcRenderer.send('board:items',rows),
+  onBoardDone: cb => {
+    const listener = (_,id) => cb(id);
+    ipcRenderer.on('board:done',listener);
+    return () => ipcRenderer.removeListener('board:done',listener);
+  },
+  toggleMini: () => ipcRenderer.send('focus:toggle-mini'),
+  miniTime: (value) => ipcRenderer.send('focus:time', value),
+  setTodayCount: (count) => ipcRenderer.send('app:today-count', count),
   setCloseToTray: (value) => ipcRenderer.send('app:set-close-to-tray', value),
   onMaximizedChange: (cb) => {
     const handler = (_event, value) => cb(value);

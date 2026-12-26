@@ -59,6 +59,8 @@ export function EventModal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modal.open, modal.eventId]);
 
+  const overlap = !allDay && data.events.find(e => e.id !== modal.eventId && e.date === date && !e.allDay &&
+    e.startTime && e.endTime && startTime < e.endTime && endTime > e.startTime);
   const invalidTime = !allDay && timeToMinutes(endTime) <= timeToMinutes(startTime);
   const goalOptions = data.goals.filter((g) => g.status === 'active' || g.id === goalId);
 
@@ -173,6 +175,7 @@ export function EventModal() {
               <span className="muted">至</span>
               <input className="input" type="time" value={endTime} disabled={allDay} onChange={(e) => setEndTime(e.target.value)} />
             </div>
+            {!invalidTime && overlap && <span role="status" className="field-hint text-danger">与「{overlap.title}」时间重叠，仍可保存</span>}
             {invalidTime && <span className="field-hint text-danger">结束时间需要晚于开始时间</span>}
           </div>
         </div>

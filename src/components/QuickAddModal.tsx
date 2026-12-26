@@ -71,7 +71,7 @@ export function QuickAddModal() {
         priority: parsed.priority,
         dueDate: parsed.dueDate,
         dueTime: parsed.dueTime,
-        reminder: parsed.dueDate && parsed.dueTime ? 15 : null,
+        reminder: parsed.dueDate && parsed.dueTime ? (parsed.reminder ?? 15) : null,
         recurrence: { type: parsed.recurrence },
       });
       const when = parsed.dueDate
@@ -94,7 +94,7 @@ export function QuickAddModal() {
         endTime: eventEnd,
         allDay: eventAllDay,
         color: ACCENT_META[data.settings.accent].color,
-        reminder: eventAllDay ? 60 : 15,
+        reminder: eventAllDay ? 60 : (parsed.reminder ?? 15),
       });
       addToast({
         type: 'success',
@@ -161,7 +161,7 @@ export function QuickAddModal() {
                     </span>
                     {parsed.dueTime && (
                       <span className="chip">
-                        <Clock size={12} /> {parsed.dueTime}
+                        <Clock size={12} /> {parsed.dueTime}{parsed.reminder !== null && ' · 提前' + parsed.reminder + '分钟提醒'}
                       </span>
                     )}
                     {parsed.priority !== 'none' && (

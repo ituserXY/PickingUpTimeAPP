@@ -80,8 +80,13 @@ export function FocusPage() {
 
   return (
     <div className="page focus-page">
+      <div className="batch-tools">
+        {window.shiguang?.toggleMini && <button className="link-btn" onClick={() => window.shiguang?.toggleMini?.()}>切换迷你悬浮窗</button>}
+        {document.fullscreenEnabled && <button className="link-btn" onClick={() => void document.querySelector('.focus-stage')?.requestFullscreen()}>沉浸专注</button>}
+      </div>
       <div className="focus-layout">
         <section className="focus-stage">
+          <button className="exit-focus" onClick={() => void document.exitFullscreen()}>退出全屏</button>
           <div className="focus-stage-top">
             <div className="focus-modes">
               {(Object.keys(MODE_META) as FocusMode[]).map((m) => (

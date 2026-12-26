@@ -134,7 +134,7 @@
   /* ---------- 6. 用真实文件大小刷新 APK 体积 ---------- */
   var sizeEls = Array.prototype.slice.call(document.querySelectorAll('.dl-apk-size'));
   if (sizeEls.length && window.fetch) {
-    fetch('./download/shiguang-android-1.2.0.apk', { method: 'HEAD' })
+    fetch('./download/shiguang-android-2.0.0.apk', { method: 'HEAD' })
       .then(function (res) {
         if (!res.ok) return null;
         var len = Number(res.headers.get('content-length'));

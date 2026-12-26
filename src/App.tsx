@@ -1,5 +1,7 @@
-import { useEffect } from 'react';
-import { useAppStore } from './store/useAppStore';
+import { useDevices } from './components/Devices';
+import { backup } from './lib/history';
+import { useEffect, useState, lazy, Suspense } from 'react';
+import { useAppStore, receiveTabChange } from './store/useAppStore';
 import { getDesktop, isNativeMobile } from './lib/storage';
 import { nativeInit, nativeSetStatusBarStyle, syncScheduledReminders } from './lib/native';
 import { todayStr } from './lib/date';
@@ -23,12 +25,12 @@ import { UpdateBanner } from './components/UpdateBanner';
 import { APP_VERSION } from './lib/appVersion';
 import { initPwaUpdates } from './lib/pwaUpdate';
 import { TodayPage } from './pages/TodayPage';
-import { TasksPage } from './pages/TasksPage';
-import { CalendarPage } from './pages/CalendarPage';
-import { GoalsPage } from './pages/GoalsPage';
-import { FocusPage } from './pages/FocusPage';
-import { StatsPage } from './pages/StatsPage';
-import { SettingsPage } from './pages/SettingsPage';
+const TasksPage = lazy(() => import('./pages/TasksPage').then(m => ({ default: m.TasksPage })));
+const CalendarPage = lazy(() => import('./pages/CalendarPage').then(m => ({ default: m.CalendarPage })));
+const GoalsPage = lazy(() => import('./pages/GoalsPage').then(m => ({ default: m.GoalsPage })));
+const FocusPage = lazy(() => import('./pages/FocusPage').then(m => ({ default: m.FocusPage })));
+const StatsPage = lazy(() => import('./pages/StatsPage').then(m => ({ default: m.StatsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })));
 
 function SplashScreen() {
   return (
@@ -69,6 +71,7 @@ function PageSwitch() {
 }
 
 export default function App() {
+  useDevices();
   const hydrated = useAppStore((s) => s.hydrated);
   const activeView = useAppStore((s) => s.activeView);
   const data = useAppStore((s) => s.data);
@@ -76,6 +79,7 @@ export default function App() {
 
   useReminders(hydrated);
 
+  const [navigationReady, setNavigationReady]=useState(false);
   // Initial hydrate（支持 PWA 快捷方式 ?view=calendar、官网/分享链接 ?auth=login 直接进入对应状态）
   useEffect(() => {
     void useAppStore
@@ -105,8 +109,32 @@ export default function App() {
             /* 某些 WebView 不允许 replaceState，忽略即可 */
           }
         }
+        setNavigationReady(true);
       });
   }, []);
+
+  useEffect(()=>{
+    if(!navigationReady || isNativeMobile() || window.shiguang) return;
+    const change=(view:string,replace=false)=>{
+      const url=new URL(location.href);
+      if(view==='today')url.searchParams.delete('view');
+      else url.searchParams.set('view',view);
+      if(replace) history.replaceState({view},'',url);
+      else history.pushState({view},'',url);
+    };
+    let browsing=false;
+    change(useAppStore.getState().activeView,true);
+    const off=useAppStore.subscribe((s,old)=>{
+      if(!browsing && s.activeView!==old.activeView)change(s.activeView);
+    });
+    const back=(event:PopStateEvent)=>{
+      browsing=true;
+      useAppStore.getState().setActiveView(event.state?.view||'today');
+      browsing=false;
+    };
+    window.addEventListener('popstate',back);
+    return ()=>{off();window.removeEventListener('popstate',back);};
+  },[navigationReady]);
 
   // Theme & accent
   useEffect(() => {
@@ -135,11 +163,28 @@ export default function App() {
   // Android 原生端：把待办 / 日程提醒预调度为系统本地通知
   useEffect(() => {
     if (!hydrated || !isNativeMobile()) return;
-    const timer = window.setTimeout(() => {
-      void syncScheduledReminders(useAppStore.getState().data);
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [data, hydrated]);
+    const refresh = () => { void syncScheduledReminders(useAppStore.getState().data); };
+    const timer = window.setTimeout(refresh, 350);
+    const interval = window.setInterval(refresh, 15 * 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [data.tasks, data.events, data.settings.notifications, hydrated]);
+
+  useEffect(()=>{
+    if(!hydrated || isNativeMobile() || window.shiguang) return;
+    const onChange=(e:StorageEvent)=>receiveTabChange(e.key);
+    const onFlush=(e:Event)=>receiveTabChange((e as CustomEvent<string>).detail);
+    window.addEventListener('storage',onChange);
+    window.addEventListener('shiguang-tab-change',onFlush);
+    return ()=>{
+      window.removeEventListener('storage',onChange);
+      window.removeEventListener('shiguang-tab-change',onFlush);
+    };
+  },[hydrated]);
 
   // Persist (debounced) + flush on hide/unload（按当前账号 / 游客命名空间分别落盘）
   // 等待确认「是否导入本机数据」期间，界面仍显示游客数据，因此继续写入游客空间，避免污染账号缓存
@@ -147,7 +192,13 @@ export default function App() {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
       const st = useAppStore.getState();
-      void getDesktop().saveData(st.data, st.pendingImport ? null : (st.user?.id ?? null));
+      const owner = st.pendingImport ? null : st.user?.id ?? null;
+      void getDesktop().saveData(st.data, owner).then(result => {
+        if (!result.ok) st.addToast({type:'error',title:'保存失败，请及时导出备份', message:result.error});
+      });
+      if (!st.pendingImport) void backup(owner || 'guest', st.data).catch(() => {
+        console.warn('本机自动备份不可用');
+      });
     }, 280);
     return () => window.clearTimeout(timer);
   }, [data, hydrated]);
@@ -200,6 +251,18 @@ export default function App() {
     if (!hydrated) return;
     getDesktop().setCloseToTray(data.settings.minimizeToTray);
   }, [data.settings.minimizeToTray, hydrated]);
+
+  useEffect(() => {
+    if (!window.shiguang?.miniTime) return;
+    const send = () => {
+      const f = useAppStore.getState().focus;
+      const label = !f.running ? '暂停' : f.mode === 'focus' ? '专注' : '休息';
+      const n = Math.max(0, f.remaining);
+      window.shiguang?.miniTime?.(label + ' · ' + String(Math.floor(n/60)).padStart(2,'0') + ':' + String(n%60).padStart(2,'0'));
+    };
+    send();
+    return useAppStore.subscribe((current, last) => { if (current.focus !== last.focus) send(); });
+  }, []);
 
   // Focus timer ticker
   useEffect(() => {
@@ -347,6 +410,14 @@ export default function App() {
     });
   }, []);
 
+  useEffect(() => {
+    if (!hydrated || !window.shiguang?.setTodayCount) return;
+    const update = () => window.shiguang?.setTodayCount?.(data.tasks.filter(t => !t.completed && t.dueDate === todayStr()).length);
+    update();
+    const timer = window.setInterval(update, 60000);
+    return () => window.clearInterval(timer);
+  }, [hydrated, data.tasks]);
+
   if (!hydrated) return <SplashScreen />;
 
   return (
@@ -355,7 +426,7 @@ export default function App() {
       <div className="main-shell">
         {isMobile ? <MobileTopbar /> : <Topbar />}
         <main className="page-scroll" key={activeView}>
-          <PageSwitch />
+          <Suspense fallback={<div role="status" style={{padding:24}}>正在载入…</div>}><PageSwitch /></Suspense>
         </main>
         {isMobile && <MobileTabBar />}
       </div>

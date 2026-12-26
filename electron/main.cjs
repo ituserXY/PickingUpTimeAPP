@@ -13,6 +13,18 @@ const MIN_WIN_HEIGHT = 640;
 
 let mainWindow = null;
 let tray = null;
+let mini = null;
+let board = null;
+let rows = [];
+function toggleBoard() {
+  if (board) return board.close();
+  board = new BrowserWindow({width:326,height:406,minWidth:260,minHeight:180,frame:false,alwaysOnTop:true,
+    backgroundColor:'#21352e',webPreferences:{preload:path.join(__dirname,'board.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  board.on('closed',()=>{board=null;});
+  board.webContents.once('did-finish-load',()=>board?.webContents.send('rows',rows));
+  board.loadFile(path.join(__dirname,'board.html'));
+}
+let clockText = '25:00';
 let isQuitting = false;
 let closeToTray = false;
 let boundsSaveTimer = null;
@@ -341,6 +353,8 @@ function createMainWindow() {
     }
   });
   mainWindow.on('closed', () => {
+    board?.close();
+    mini?.close();
     mainWindow = null;
   });
 
@@ -370,6 +384,7 @@ function createTray() {
     tray = new Tray(image.resize({ width: 20, height: 20 }));
     tray.setToolTip(`${APP_NAME} · 把今天过成想要的样子`);
     const menu = Menu.buildFromTemplate([
+      { label: '今日待办悬浮窗', click: toggleBoard },
       { label: '打开拾光', click: () => showMainWindow() },
       {
         label: '快速新建待办',
@@ -521,6 +536,43 @@ function registerIpc() {
     return true;
   });
 
+  ipcMain.on('board:toggle',e=>{if(e.sender===mainWindow?.webContents) toggleBoard();});
+  ipcMain.on('board:items',(e,items)=>{
+    if(e.sender!==mainWindow?.webContents || !Array.isArray(items)) return;
+    rows=items;
+    board?.webContents.send('rows',rows);
+  });
+  ipcMain.on('board:action',(e,action,id)=>{
+    if(e.sender!==board?.webContents) return;
+    if(action==='close') board.close();
+    if(action==='add'){showMainWindow();sendToRenderer('shortcut:quick-add');}
+    if(action==='done' && rows.some(r=>r.id===id)) sendToRenderer('board:done',id);
+  });
+  ipcMain.on('focus:time', (event, value) => {
+    if (event.sender !== mainWindow?.webContents || typeof value !== 'string' || !/^(专注|休息|暂停) · \d{2,3}:\d\d$/.test(value)) return;
+    clockText = value;
+    mini?.webContents.send('clock', value);
+  });
+  ipcMain.on('focus:toggle-mini', (event) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    if (mini) return mini.close();
+    mini = new BrowserWindow({
+      width: 210, height: 72, frame: false, resizable: false, alwaysOnTop: true,
+      skipTaskbar: true, backgroundColor: '#20312a',
+      webPreferences: { preload: path.join(__dirname, 'mini.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false }
+    });
+    mini.on('closed', () => { mini = null; });
+    mini.webContents.once('did-finish-load', () => mini?.webContents.send('clock', clockText));
+    mini.loadFile(path.join(__dirname, 'mini.html'));
+  });
+  ipcMain.on('focus:close-mini', event => {
+    if (event.sender === mini?.webContents) mini.close();
+  });
+  ipcMain.on('app:today-count', (event, count) => {
+    if (event.sender === mainWindow?.webContents && Number.isSafeInteger(count) && count >= 0) {
+      tray?.setToolTip(APP_NAME + ' · 今日剩余 ' + count + ' 项待办');
+    }
+  });
   ipcMain.on('app:set-close-to-tray', (_event, value) => {
     closeToTray = !!value;
   });

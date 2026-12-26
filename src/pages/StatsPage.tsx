@@ -1,3 +1,4 @@
+import { Report } from '../components/Insights';
 import { useMemo, useState } from 'react';
 import {
   CircleCheck,
@@ -177,6 +178,7 @@ export function StatsPage() {
         </div>
       </div>
 
+      <Report days={period}/>
       <div className="today-stats-row">
         <div className="stat-card static">
           <span className="stat-icon" style={{ background: 'var(--success-soft)', color: 'var(--success)' }}>

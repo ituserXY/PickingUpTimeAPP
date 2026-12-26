@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
@@ -20,9 +20,12 @@ function stampServiceWorker() {
       try {
         const src = readFileSync(swPath, 'utf8');
         const stamp = `${pkg.version}-${Date.now().toString(36)}`;
-        writeFileSync(swPath, src.replace(/__BUILD_ID__/g, stamp), 'utf8');
-      } catch {
-        /* 某些构建（如仅类型检查）没有产出 sw.js，忽略即可 */
+        const assets = readdirSync(resolve(rootDir, 'dist/assets'))
+          .filter(name => /\.(js|css)$/.test(name)).map(name => JSON.stringify('./assets/' + name));
+        writeFileSync(swPath, src.replace(/__BUILD_ID__/g, stamp)
+          .replace('/* precache */', assets.join(',') + ','), 'utf8');
+      } catch (err) {
+        throw err;
       }
     },
   };

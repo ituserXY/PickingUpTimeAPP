@@ -1,3 +1,4 @@
+import { alreadyScheduled } from '../lib/native';
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import { combineDateTime, formatTimeRange, relativeDayLabel, todayStr } from '../lib/date';
@@ -42,8 +43,9 @@ export function useReminders(hydrated: boolean) {
       let changed = false;
 
       const notifyOnce = (key: string, title: string, body: string, toastTitle: string, toastMsg: string, actionLabel: string, action: () => void, id: string) => {
-        if (notifiedRef.current.has(key)) return;
-        notifiedRef.current.add(key);
+        const ownedKey = (state.user?.id || 'guest') + ':' + key;
+        if (notifiedRef.current.has(ownedKey)) return;
+        notifiedRef.current.add(ownedKey);
         changed = true;
         state.addToast({
           type: 'reminder',
@@ -52,7 +54,7 @@ export function useReminders(hydrated: boolean) {
           actionLabel,
           action,
         });
-        if (data.settings.notifications) {
+        if (data.settings.notifications && !alreadyScheduled(key)) {
           void desktop.notify({ title, body, id });
         }
       };
@@ -113,9 +115,14 @@ export function useReminders(hydrated: boolean) {
       }
     };
 
+    const resume = () => { if (!document.hidden) check(); };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
     const initial = window.setTimeout(check, 1800);
     const timer = window.setInterval(check, CHECK_INTERVAL);
     return () => {
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('focus', resume);
       window.clearTimeout(initial);
       window.clearInterval(timer);
     };

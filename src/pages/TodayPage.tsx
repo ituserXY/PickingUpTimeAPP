@@ -1,3 +1,5 @@
+import { Hills } from '../components/Hills';
+import { DailyPlan } from '../components/DailyPlan';
 import { useMemo, useState } from 'react';
 import {
   CalendarDays,
@@ -122,6 +124,7 @@ export function TodayPage() {
     <div className="page today-page">
       {/* Hero */}
       <section className="today-hero">
+        <Hills/>
         <div className="today-hero-main">
           <div className="hero-eyebrow">
             <span>
@@ -148,8 +151,8 @@ export function TodayPage() {
             。慢慢来，一件一件完成。
           </p>
           <div className="hero-actions">
-            <button className="hero-btn primary" onClick={() => setQuickAddOpen(true)}>
-              <Plus size={16} strokeWidth={2.4} /> 快速添加
+            <button className="hero-btn primary" onClick={() => setActiveView('focus')}>
+              <Timer size={16} /> 开始专注
             </button>
             <button className="hero-btn ghost" onClick={() => openTaskModal(null, { dueDate: today })}>
               <ListTodo size={16} /> 新建待办
@@ -196,7 +199,7 @@ export function TodayPage() {
       </section>
 
       {/* Stats */}
-      <div className="today-stats-row">
+      <div className="today-stats-row home-summary">
         <button className="stat-card" onClick={() => setActiveView('tasks')}>
           <span className="stat-icon" style={{ background: 'var(--accent-soft)', color: 'var(--accent-strong)' }}>
             <ListTodo size={20} />
@@ -251,6 +254,7 @@ export function TodayPage() {
         </button>
       </div>
 
+      <DailyPlan today={today} />
       <div className="today-grid">
         <div className="today-col-main">
           {/* Tasks */}

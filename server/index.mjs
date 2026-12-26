@@ -26,7 +26,7 @@ const MAX_AUTH = Number(process.env.MAX_AUTH_PER_10MIN || 60);
 const server = createApiServer({
   dataDir: DATA_DIR,
   tokenTtlMs: Math.max(1, TOKEN_TTL_DAYS) * 24 * 60 * 60 * 1000,
-  version: '1.2.0',
+  version: '2.0.0',
   rateLimit: { max: Math.max(10, MAX_AUTH) },
 });
 

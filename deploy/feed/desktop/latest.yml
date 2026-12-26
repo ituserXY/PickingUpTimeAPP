@@ -1,8 +1,8 @@
-version: 1.2.0
+version: 2.0.0
 files:
-  - url: Shiguang-Setup-1.2.0-x64.exe
-    sha512: tYb3I7UqFZvZgCzO6v+rLKslYCT9qYtVTxwNyR03DLj3JEJ8bg2eGVcaTdH+8Ex9O7QU2ldS4Mag/IobPirXkQ==
-    size: 146914104
-path: Shiguang-Setup-1.2.0-x64.exe
-sha512: tYb3I7UqFZvZgCzO6v+rLKslYCT9qYtVTxwNyR03DLj3JEJ8bg2eGVcaTdH+8Ex9O7QU2ldS4Mag/IobPirXkQ==
-releaseDate: '2026-12-21T12:19:48.013Z'
+  - url: Shiguang-Setup-2.0.0-x64.exe
+    sha512: jKKQTwguNaPdFYeCrlrpqkIU3R5VX1wIv5hbVE+iil4lyFTELUwEQEku9TU7yqRuZDcn5Lr1yj/iitKb6J7wBA==
+    size: 147082011
+path: Shiguang-Setup-2.0.0-x64.exe
+sha512: jKKQTwguNaPdFYeCrlrpqkIU3R5VX1wIv5hbVE+iil4lyFTELUwEQEku9TU7yqRuZDcn5Lr1yj/iitKb6J7wBA==
+releaseDate: '2026-12-24T11:40:23.186Z'

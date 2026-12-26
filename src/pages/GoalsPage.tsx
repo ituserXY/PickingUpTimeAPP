@@ -1,3 +1,4 @@
+import { Roadmap } from '../components/Insights';
 import { useMemo, useState } from 'react';
 import {
   CalendarDays,
@@ -81,6 +82,7 @@ export function GoalsPage() {
         </div>
       </div>
 
+      <Roadmap/>
       <div className="today-stats-row goals-stats-row">
         <div className="stat-card static">
           <span className="stat-icon" style={{ background: 'var(--accent-soft)', color: 'var(--accent-strong)' }}>

@@ -1,3 +1,6 @@
+import { DeviceSettings } from '../components/Devices';
+import { ensureNotificationPermission } from '../lib/native';
+import { Recovery } from '../components/Recovery';
 import { useEffect, useState } from 'react';
 import {
   Bell,
@@ -66,7 +69,11 @@ export function SettingsPage() {
 
   const handleNotifyToggle = async () => {
     const next = !settings.notifications;
-    if (next && !isDesktop && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    if (next && isNativeMobile() && !(await ensureNotificationPermission())) {
+      addToast({type:'warning',title:'请在系统设置中允许拾光发送通知'});
+      return;
+    }
+    if (next && !isNativeMobile() && !isDesktop && typeof Notification !== 'undefined' && Notification.permission === 'default') {
       try {
         const perm = await Notification.requestPermission();
         if (perm !== 'granted') {
@@ -121,6 +128,8 @@ export function SettingsPage() {
       <div className="settings-stack">
         {/* Account & sync */}
         <AccountSettingsCard />
+        <Recovery />
+        <DeviceSettings />
 
         {/* Profile */}
         <section className="card card-pad settings-card">
@@ -258,7 +267,7 @@ export function SettingsPage() {
           <div className="settings-divider" />
           <div className="settings-row">
             <div className="sr-info">
-              <strong>桌面通知提醒</strong>
+              <strong>系统通知提醒</strong>
               <span>待办与日程到达提醒时间、专注计时结束时发送系统通知</span>
             </div>
             <button className={`switch ${settings.notifications ? 'on' : ''}`} onClick={handleNotifyToggle} aria-label="切换通知提醒" />

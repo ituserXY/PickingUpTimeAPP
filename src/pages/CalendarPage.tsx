@@ -1,3 +1,4 @@
+import { CalendarTools } from '../components/CalendarTools';
 import { useMemo, type MouseEvent } from 'react';
 import {
   CalendarDays,
@@ -32,6 +33,76 @@ import {
 } from '../lib/date';
 import type { CalendarEvent, Task } from '../types';
 import { EmptyState } from '../components/EmptyState';
+
+let touchDrag: {timer:number;active:boolean;x:number;y:number}|null=null;
+function cancelDrag(){
+  if(touchDrag) window.clearTimeout(touchDrag.timer);
+  touchDrag=null;
+  document.querySelectorAll('.drop-target,.touch-dragging').forEach(el=>el.classList.remove('drop-target','touch-dragging'));
+}
+function dragItem(kind:'task'|'event',id:string) {
+  return {draggable:true,
+    onTouchStart:(e:React.TouchEvent)=>{
+      cancelDrag();
+      if(e.touches.length!==1)return;
+      const el=e.currentTarget;
+      const point=e.touches[0];
+      touchDrag={x:point.clientX,y:point.clientY,active:false,timer:window.setTimeout(()=>{
+        if(!touchDrag)return;
+        touchDrag.active=true;
+        el.classList.add('touch-dragging');
+      },380)};
+    },
+    onTouchCancel:cancelDrag,
+    onTouchMove:(e:React.TouchEvent)=>{
+      if(!touchDrag)return;
+      const p=e.touches[0];
+      if(!touchDrag.active){
+        if(Math.hypot(p.clientX-touchDrag.x,p.clientY-touchDrag.y)>10)cancelDrag();
+        return;
+      }
+      document.querySelector('.drop-target')?.classList.remove('drop-target');
+      document.elementFromPoint(p.clientX,p.clientY)?.closest('[data-drop-date]')?.classList.add('drop-target');
+    },
+    onTouchEnd:(e:React.TouchEvent)=>{
+      const p=e.changedTouches[0];
+      const el=document.elementFromPoint(p.clientX,p.clientY)?.closest<HTMLElement>('[data-drop-date]');
+      if(touchDrag?.active && el?.dataset.dropDate && Math.hypot(touchDrag.x-p.clientX,touchDrag.y-p.clientY)>10){
+        moveItem(kind,id,el.dataset.dropDate,el.dataset.grid==='true',p.clientY-el.getBoundingClientRect().top);
+      }
+      cancelDrag();
+    },
+    onDragStart:(e:React.DragEvent)=>{
+    e.dataTransfer.setData('application/x-shiguang',kind+'|'+id);
+    e.dataTransfer.effectAllowed='move';
+  }};
+}
+function destination(date:string,grid=false) {
+  return {'data-drop-date':date,'data-grid':String(grid),onDragOver:(e:React.DragEvent)=>{if(e.dataTransfer.types.includes('application/x-shiguang')) e.preventDefault();},
+    onDrop:(e:React.DragEvent)=>{
+      e.preventDefault();
+      const [kind,id]=e.dataTransfer.getData('application/x-shiguang').split('|');
+      moveItem(kind,id,date,grid,e.clientY-e.currentTarget.getBoundingClientRect().top);
+    }};
+}
+function moveItem(kind:string,id:string,date:string,grid:boolean,top:number){
+      const s=useAppStore.getState();
+      if(kind==='task' && s.data.tasks.some(t=>t.id===id)) s.rescheduleTask(id,date);
+      else if(kind==='event'){
+        const ev=s.data.events.find(v=>v.id===id);
+        if(!ev) return;
+        const patch:Partial<CalendarEvent>={date};
+        if(grid && ev.startTime && ev.endTime && !ev.allDay){
+          const length=timeToMinutes(ev.endTime)-timeToMinutes(ev.startTime);
+          const start=Math.max(0,Math.min(1439-length,DAY_START_MIN+Math.round(top/HOUR_H*4)*15));
+          patch.startTime=minutesToTime(start);
+          patch.endTime=minutesToTime(start+length);
+        }
+        s.updateEvent(id,patch);
+      }else return;
+      s.setCalendarDate(date);
+      s.addToast({type:'success',title:'已调整至 '+date});
+}
 
 const START_HOUR = 7;
 const END_HOUR = 23;
@@ -234,6 +305,7 @@ export function CalendarPage() {
         </div>
       </div>
 
+      <CalendarTools />
       <div className="calendar-layout">
         <div className="calendar-main card">
           {calendarMode === 'month' && (
@@ -268,7 +340,7 @@ export function CalendarPage() {
                   return (
                     <div
                       key={ds}
-                      className={`cal-cell ${inMonth ? '' : 'other-month'} ${todayCell ? 'today' : ''} ${selected ? 'selected' : ''} ${weekend ? 'weekend' : ''}`}
+                      {...destination(ds)} className={`cal-cell ${inMonth ? '' : 'other-month'} ${todayCell ? 'today' : ''} ${selected ? 'selected' : ''} ${weekend ? 'weekend' : ''}`}
                       onClick={() => setCalendarDate(ds)}
                       onDoubleClick={() => openEventModal(null, { date: ds })}
                     >
@@ -282,7 +354,7 @@ export function CalendarPage() {
                           item.kind === 'event' ? (
                             <button
                               key={item.ev.id}
-                              className="cal-event-chip"
+                              {...dragItem('event',item.ev.id)} className="cal-event-chip"
                               style={eventChipStyle(item.ev.color)}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -297,7 +369,7 @@ export function CalendarPage() {
                           ) : (
                             <button
                               key={item.task.id}
-                              className={`cal-task-chip ${item.task.completed ? 'done' : ''}`}
+                              {...dragItem('task',item.task.id)} className={`cal-task-chip ${item.task.completed ? 'done' : ''}`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 openTaskDetail(item.task.id);
@@ -648,7 +720,7 @@ function WeekView({ weekDays, eventsByDate, tasksByDate, calendarDate, showLunar
               return (
                 <div
                   key={ds}
-                  className={`week-col ${isTodayCol ? 'today' : ''}`}
+                  {...destination(ds,true)} className={`week-col ${isTodayCol ? 'today' : ''}`}
                   onDoubleClick={(e) => {
                     if ((e.target as HTMLElement).closest('.week-event')) return;
                     handleColumnDoubleClick(ds, e);
@@ -660,7 +732,7 @@ function WeekView({ weekDays, eventsByDate, tasksByDate, calendarDate, showLunar
                     return (
                       <button
                         key={ev.id}
-                        className="week-event"
+                        {...dragItem('event',ev.id)} className="week-event"
                         style={{
                           top,
                           height,
@@ -783,14 +855,14 @@ function DayView({ date, dateStr, events, tasks, showLunar, onOpenEvent, onOpenT
               </span>
             ))}
           </div>
-          <div className={`day-col ${isTodayCol ? 'today' : ''}`} onDoubleClick={handleDoubleClick}>
+          <div {...destination(dateStr,true)} className={`day-col ${isTodayCol ? 'today' : ''}`} onDoubleClick={handleDoubleClick}>
             {positioned.map(({ ev, start, end, col, cols }) => {
               const top = ((start - DAY_START_MIN) / 60) * HOUR_H + 2;
               const height = Math.max(28, ((end - start) / 60) * HOUR_H - 4);
               return (
                 <button
                   key={ev.id}
-                  className="week-event day-event"
+                  {...dragItem('event',ev.id)} className="week-event day-event"
                   style={{
                     top,
                     height,

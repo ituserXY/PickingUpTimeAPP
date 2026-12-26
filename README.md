@@ -1,10 +1,14 @@
-# 拾光 · Shiguang
+# PickingUpTimeAPP · 拾光 Shiguang
+
+**拾光 v2.0.0** · [新版使用、构建与 AI 配置](docs/拾光-2.0.md) · [1.3.0 更新记录](docs/升级记录-1.3.0.md)
+
+下文保留早期版本说明。部署 2.0 时以新版文档和本次构建的安装包为准。
 
 > 把今天，过成自己想要的样子。
 
 拾光是一款把 **待办清单 + 日历日程记录提醒 + 长短期目标规划** 融为一体的效率应用，同一套代码提供三种形态：**Windows 桌面端**（Electron）、**Android 移动端**（Capacitor，已签名 APK）与**网页版 / PWA**（可安装到桌面或手机主屏幕、离线可用），并配有可部署到宝塔面板的**官方网站**与**账号同步服务端**（纯 Node 内置模块，零依赖）。界面采用陶土橙与深松绿的暖调设计，支持浅色 / 深色 / 跟随系统三种主题与 5 种强调色。**不登录也能完整使用**（数据只保存在本机）；登录拾光账号后，待办、日程、目标与专注记录会在 Windows、Android、网页三端之间自动同步，**每个账号的数据彼此独立**（本机按账号分命名空间存储，云端按用户分文件存储）。从 **v1.2** 起三端支持**应用内更新**：Windows 安装版自动检查并在后台静默下载、点一下「重启并更新」即可完成升级；Android 端在应用内一键下载新版 APK 并调起系统安装器；网页版检测到新版本时提示「立即刷新」——以后发新版本不再需要用户手动重新下载安装包。
 
-![今日](docs/screenshots/today.png)
+![今日](website/assets/screens/desktop-today.png)
 
 ## 功能一览
 
@@ -244,7 +248,7 @@ python -m http.server 4180          # 在 website/ 目录本地预览官网
 仓库里已包含官网源文件、服务端（`server/` 零依赖）、网页版源码与部署脚本；桌面端 / 安卓安装包放在 GitHub Releases（标签 `v1.2.0`），网页版 `/app/` 由服务器现场构建。给服务器上的 AI 的完整指令见 [`deploy/AI_DEPLOY_FROM_GIT.md`](deploy/AI_DEPLOY_FROM_GIT.md)。手动执行只需两条命令：
 
 ```bash
-git clone --depth 1 https://github.com/ituserXY/shiguang.git /opt/shiguang-src
+git clone --depth 1 https://github.com/ituserXY/PickingUpTimeAPP.git /opt/shiguang-src
 cd /opt/shiguang-src
 sudo bash deploy/deploy-from-git.sh --domain shiguang.example.com --email you@example.com
 # 只有 IP / 暂不配证书： sudo bash deploy/deploy-from-git.sh --domain 1.2.3.4 --ssl none

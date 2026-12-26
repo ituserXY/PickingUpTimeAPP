@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const VERSION = pkg.version;
+const releaseRoot = process.env.SHIGUANG_ARTIFACTS || join(ROOT,'release');
 const isWin = process.platform === 'win32';
 
 function log(msg) {
@@ -64,7 +65,7 @@ const artifacts = [
 ];
 const missing = [];
 for (const name of artifacts) {
-  const src = join(ROOT, 'release', name);
+  const src = join(releaseRoot, name);
   if (!existsSync(src)) {
     missing.push(name);
     continue;
@@ -75,12 +76,12 @@ for (const name of artifacts) {
 if (missing.length) fail(`release/ 中缺少：${missing.join('、')}（请先运行 npm run dist 与 npm run android:apk）`);
 
 // 2.1) 应用内更新源：桌面端（latest.yml + 安装包 + blockmap）→ website/updates/desktop/
-const notesFile = join(ROOT, 'release', 'RELEASE_NOTES.txt');
+const notesFile = join(releaseRoot, 'RELEASE_NOTES.txt');
 const releaseNotes = existsSync(notesFile) ? readFileSync(notesFile, 'utf8').trim() : '';
 const desktopFeedDir = join(ROOT, 'website', 'updates', 'desktop');
 rmSync(desktopFeedDir, { recursive: true, force: true });
 mkdirSync(desktopFeedDir, { recursive: true });
-const latestYmlSrc = join(ROOT, 'release', 'latest.yml');
+const latestYmlSrc = join(releaseRoot, 'latest.yml');
 if (!existsSync(latestYmlSrc)) {
   fail('release/ 中缺少 latest.yml（electron-builder 需在 package.json 的 build.publish 中配置更新源并执行打包才会生成）');
 }
@@ -94,7 +95,7 @@ if (releaseNotes && !/^releaseNotes:/m.test(latestYml)) {
 }
 writeFileSync(join(desktopFeedDir, 'latest.yml'), latestYml, 'utf8');
 for (const name of [`Shiguang-Setup-${VERSION}-x64.exe`, `Shiguang-Setup-${VERSION}-x64.exe.blockmap`]) {
-  const src = join(ROOT, 'release', name);
+  const src = join(releaseRoot, name);
   if (!existsSync(src)) fail(`release/ 中缺少 ${name}（应用内更新源需要安装包与 blockmap）`);
   copyFileSync(src, join(desktopFeedDir, name));
 }

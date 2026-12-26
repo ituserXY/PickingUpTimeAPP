@@ -9,6 +9,8 @@ import './styles/pages.css';
 import './styles/account.css';
 import './styles/update.css';
 import './styles/mobile.css';
+import './styles/upgrade.css';
+import './styles/v2.css';
 import App from './App';
 
 createRoot(document.getElementById('root')!).render(

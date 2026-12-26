@@ -1,0 +1,8 @@
+拾光 2.0.0 三端服务器部署包
+
+请先读 README.md。交付目标包括官网、网页应用、账号同步服务、Windows 与安卓安装包下载及应用更新源。
+请只公开 www 目录。服务器使用 Node.js 单实例。已有服务必须先确认 DATA_DIR 和备份，再替换程序。
+本地校验：node verify.mjs
+部署后校验：node verify.mjs https://你的正式域名
+客户端同步地址不加 /api。Windows 自动更新需按 README.md 第 6 节单独配置。
+AI 服务为选配。请勿将密钥写入公开站点。

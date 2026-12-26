@@ -78,6 +78,10 @@ function buildUrl(path: string): string {
   return `${base}${path}`;
 }
 
+export function generatePlan(token:string, kind:'steps'|'review', text:string) {
+  return request<{answer:string}>('/api/assistant',{token,method:'POST',body:{kind,text},timeoutMs:45000});
+}
+
 interface RequestOptions {
   method?: string;
   token?: string | null;
@@ -92,6 +96,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   let res: Response;
   try {
     res = await fetch(url, {
+      cache: 'no-store',
       method: options.method || 'GET',
       headers: {
         Accept: 'application/json',

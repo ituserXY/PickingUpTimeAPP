@@ -1,3 +1,4 @@
+import { Assistant } from './Assistant';
 import { useEffect, useState } from 'react';
 import {
   Bell,
@@ -85,7 +86,7 @@ export function TaskDetailDrawer() {
   const handleDelete = () => {
     askConfirm({
       title: '删除这条待办？',
-      message: `「${task.title}」将被永久删除，相关的子任务也会一并移除，无法恢复。`,
+      message: `「${task.title}」和子任务将移入设置中的待办回收站。`,
       confirmLabel: '删除待办',
       tone: 'danger',
       onConfirm: () => {
@@ -180,6 +181,7 @@ export function TaskDetailDrawer() {
         )}
       </div>
 
+      <Assistant key={task.id+task.title} task={task}/>
       <div className="detail-meta">
         <div className="detail-meta-item">
           <span className="dm-icon">

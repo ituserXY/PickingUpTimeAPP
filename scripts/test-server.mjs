@@ -66,7 +66,7 @@ let { server, call } = await startServer(dataDir);
 try {
   console.log('\n[1] 健康检查与基础校验');
   let r = await call('GET', '/api/health');
-  check('GET /api/health 返回 200', r.status === 200 && r.payload?.ok === true, JSON.stringify(r.payload));
+  check('GET /api/health 返回 200 且版本正确', r.status === 200 && r.payload?.ok === true && r.payload?.version === '2.0.0', JSON.stringify(r.payload));
   check('健康检查带 CORS 头', r.headers.get('access-control-allow-origin') === '*');
   r = await call('OPTIONS', '/api/data');
   check('OPTIONS 预检返回 204', r.status === 204);
